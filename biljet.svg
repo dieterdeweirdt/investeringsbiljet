@@ -1,0 +1,342 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 690" font-family="Avenir Next, Segoe UI, Helvetica, Arial, sans-serif">
+  <!--
+    Gebruik: biljet.svg#id=INVESTERINGS_ID&bedrag=6543&project=Plotfish&klant=Stig
+    Het bedrag kiest het dier en de kleur, het id bepaalt de kleine details.
+    De gegevens staan achter een # zodat ze niet naar de server gaan.
+  -->
+  <title>Investeringsbiljet</title>
+  <defs>
+    <linearGradient id="lucht" x1="0" y1="0" x2="1" y2="1"><stop id="l1" offset="0"/><stop id="l2" offset="1"/></linearGradient>
+    <linearGradient id="onder" x1="0" y1="0" x2="0" y2="1"><stop id="o1" offset="0" stop-opacity="0"/><stop id="o2" offset="1" stop-opacity=".75"/></linearGradient>
+    <linearGradient id="strook" x1="0" y1="0" x2="0" y2="1"><stop id="s1" offset="0"/><stop id="s2" offset="1"/></linearGradient>
+    <linearGradient id="zilver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9dcdc"/><stop offset=".45" stop-color="#a9afb0"/><stop offset=".6" stop-color="#e6e8e8"/><stop offset="1" stop-color="#b4babb"/>
+    </linearGradient>
+    <!-- Lichte gloed achter de tekst, voor waar die over de afbeelding loopt. -->
+    <filter id="gloed" x="0" y="0" width="700" height="690" filterUnits="userSpaceOnUse">
+      <feMorphology in="SourceAlpha" operator="dilate" radius="3"/>
+      <feGaussianBlur stdDeviation="5" result="vlek"/>
+      <feFlood flood-color="#fbf6e9"/>
+      <feComposite in2="vlek" operator="in" result="licht"/>
+      <feMerge><feMergeNode in="licht"/><feMergeNode in="licht"/><feMergeNode in="licht"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="blad"><rect width="1200" height="690"/></clipPath>
+  </defs>
+  <g clip-path="url(#blad)">
+    <rect width="1200" height="690" fill="url(#lucht)"/>
+    <g id="decor"/>
+    <rect y="430" width="1200" height="260" fill="url(#onder)"/>
+    <path d="M0 0H450C420 230 445 480 525 690H0Z" fill="#fbf6e9"/>
+    <rect width="38" height="690" fill="url(#strook)"/>
+    <g id="kunst"/>
+    <g id="zilverstrook"/>
+  </g>
+  <g id="tekst" filter="url(#gloed)">
+    <text id="bedrag" x="86" y="168" font-size="138" font-weight="700" letter-spacing="-4"/>
+    <text id="euro" y="96" font-size="27" font-weight="700">EURO</text>
+    <text x="92" y="392" font-size="20">Project</text>
+    <g id="project" font-size="36" font-weight="600"/>
+    <text x="92" y="534" font-size="20">Klant</text>
+    <g id="klant" font-size="36" font-weight="600"/>
+  </g>
+  <text id="bedrag2" x="1062" y="646" font-size="104" font-weight="700" letter-spacing="-3" text-anchor="end" fill="#fff"/>
+  <script><![CDATA[
+  (() => {
+    const $ = id => document.getElementById(id);
+    const el = (ouder, naam, attrs = {}) => {
+      const e = document.createElementNS('http://www.w3.org/2000/svg', naam);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      return ouder.appendChild(e);
+    };
+    const pad = (ouder, d, fill, meer) => el(ouder, 'path', { d, fill, ...meer });
+    const lijn = (ouder, d, stroke, breedte, meer) =>
+      el(ouder, 'path', { d, fill: 'none', stroke, 'stroke-width': breedte, 'stroke-linecap': 'round', ...meer });
+
+    const params = new URLSearchParams(location.hash.slice(1));
+    const lees = (naam, standaard) => (params.get(naam) || '').trim() || standaard;
+    const id = lees('id', lees('seed', String(Math.floor(Math.random() * 1e10)).padStart(10, '0')));
+
+    // Toevalsgetallen die bij hetzelfde id altijd gelijk zijn.
+    let s = 2166136261;
+    for (const c of id) s = Math.imul(s ^ c.codePointAt(0), 16777619);
+    const rnd = () => {
+      s = (s + 0x6D2B79F5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const tussen = (a, b) => a + rnd() * (b - a);
+    const kies = lijst => lijst[Math.floor(rnd() * lijst.length)];
+    const hsl = (h, sat, l) => `hsl(${h}, ${sat}%, ${l}%)`;
+
+    // Aanvaardt 6543, 6543.50, 6.543,50 en 1,000.00. Een los scheidingsteken met
+    // drie cijfers erachter is een duizendtal. Geen getal = NaN.
+    const waarde = ruw => {
+      let t = ruw.replace(/€|EUR|\s/gi, '');
+      const i = Math.max(t.lastIndexOf(','), t.lastIndexOf('.'));
+      const beide = t.includes(',') && t.includes('.');
+      if (i >= 0 && (beide || !/^\d{1,3}([.,]\d{3})+$/.test(t)))
+        t = t.slice(0, i).replace(/[.,]/g, '') + '.' + t.slice(i + 1);
+      else t = t.replace(/[.,]/g, '');
+      return t ? Number(t) : NaN;
+    };
+    const bedragRuw = lees('bedrag', '1000'), bedragGetal = waarde(bedragRuw);
+
+    // Het bedrag kiest het biljet: het hoogste 'vanaf' dat gehaald wordt, van laag naar hoog.
+    // Onder het eerste bedrag krijg je ook het eerste biljet.
+    // x = verschuiving van de afbeelding (kleiner = meer naar links, minstens -28).
+    // h = hoofdkleur, h2 = tweede kleur, v en a = vogel en accent (reservetekening).
+    const BILJETTEN = [
+      { vanaf: 500, beeld: 'uil.jpg', x: 80, h: 200, sat: 24, h2: 185, v: 212, a: 66 },          // grijsblauw
+      { vanaf: 1000, beeld: 'kat.jpg', x: 170, h: 350, sat: 72, h2: 12, v: 204, a: 356 },   // rood
+      { vanaf: 1500, beeld: 'hond.jpg', x: 170, h: 200, sat: 72, h2: 180, v: 222, a: 48 },  // blauw
+      { vanaf: 2500, beeld: 'vos.jpg', x: 57, h: 28, sat: 88, h2: 8, v: 14, a: 40 },              // oranje
+      { vanaf: 5000, beeld: 'eend.jpg', x: 170, h: 135, sat: 42, h2: 85, v: 160, a: 58 },   // groen
+      { vanaf: 10000, beeld: 'leeuw.jpg', x: 80, h: 49, sat: 85, h2: 42, v: 32, a: 190 }            // geel
+    ];
+    const P = BILJETTEN.findLast(b => bedragGetal >= b.vanaf) || BILJETTEN[0];
+    const basis = (l, h = P.h) => hsl(h, P.sat, l);
+    const veer = l => hsl(P.v, 48, l), accent = l => hsl(P.a, 80, l);
+    const inkt = hsl(P.h, Math.min(P.sat + 15, 75), 24);
+
+    $('l1').setAttribute('stop-color', basis(74, P.h2));
+    $('l2').setAttribute('stop-color', basis(56));
+    $('o1').setAttribute('stop-color', basis(32));
+    $('o2').setAttribute('stop-color', basis(26));
+    $('s1').setAttribute('stop-color', basis(52));
+    $('s2').setAttribute('stop-color', basis(68, P.h2));
+    $('tekst').setAttribute('fill', inkt);
+
+    // ---- Decor ----
+    const decor = $('decor');
+    const golfrand = (y, hoogte, periode, fill, meer) => {
+      const f = tussen(0, 6);
+      let d = 'M480 690';
+      for (let x = 480; x <= 1200; x += 12) d += `L${x} ${(y + hoogte * Math.sin(x / periode + f) + hoogte * .4 * Math.sin(x / periode * 2.3 + f)).toFixed(1)}`;
+      pad(decor, d + 'L1200 690Z', fill, meer);
+    };
+    const riet = () => {
+      for (let i = 0; i < 26; i++) {
+        const x = kies([tussen(610, 740), tussen(960, 1090)]), top = tussen(110, 240), buig = tussen(-45, 45);
+        pad(decor, `M${x - 4} 700Q${x} ${700 - top * .6} ${x + buig} ${700 - top}Q${x + 6} ${700 - top * .55} ${x + 5} 700Z`, basis(tussen(24, 46), kies([P.h, P.h2])), { opacity: .75 });
+      }
+    };
+    const landschappen = {
+      bergen() {
+        for (let laag = 0; laag < 3; laag++) {
+          let d = 'M460 690', x = 460, top = false;
+          const pieken = [];
+          while (x < 1260) {
+            const y = 270 + laag * 95 + (top ? -tussen(50, 125) : 40);
+            d += `L${x.toFixed(0)} ${y.toFixed(0)}`;
+            if (top && laag < 2) pieken.push([x, y]);
+            x += tussen(60, 105); top = !top;
+          }
+          pad(decor, d + 'L1260 690Z', basis(74 - laag * 11, laag % 2 ? P.h : P.h2), { opacity: .85 });
+          for (const [px, py] of pieken) pad(decor, `M${px} ${py}l28 42l-14 -6l-12 14l-10 -14l-14 8Z`, basis(93), { opacity: .8 });
+        }
+      },
+      water() {
+        el(decor, 'circle', { cx: tussen(700, 1000), cy: 190, r: 70, fill: basis(90, P.h2), opacity: .7 });
+        golfrand(300, 16, 95, basis(62, P.h2));
+        golfrand(350, 7, 120, basis(72));
+        for (let i = 0; i < 26; i++) {
+          const x = tussen(620, 1150), y = tussen(385, 670), b = tussen(30, 120);
+          lijn(decor, `M${x} ${y}q${b / 2} ${tussen(-8, 8)} ${b} 0`, basis(kies([88, 52])), tussen(1.5, 5), { opacity: .6 });
+        }
+      },
+      heuvels() {
+        el(decor, 'circle', { cx: tussen(700, 1000), cy: 170, r: 62, fill: basis(91, P.h2), opacity: .75 });
+        for (let i = 0; i < 5; i++) golfrand(320 + i * 68, 34 - i * 3, 90 + i * 14, basis(74 - i * 8, i % 2 ? P.h2 : P.h), { opacity: .85 });
+      }
+    };
+    const fijneLijnen = () => {
+      const cx = tussen(820, 1050), cy = tussen(140, 300), n = 5 + Math.floor(rnd() * 6);
+      for (let i = 0; i < 13; i++) {
+        let d = '';
+        for (let a = 0; a <= 120; a++) {
+          const t = a / 60 * Math.PI, r = 60 + i * 18 + 16 * Math.sin(n * t + i * .35);
+          d += (a ? 'L' : 'M') + (cx + r * 1.3 * Math.cos(t)).toFixed(1) + ' ' + (cy + r * Math.sin(t)).toFixed(1);
+        }
+        lijn(decor, d + 'Z', '#fff', 1.3, { opacity: .35 });
+      }
+    };
+
+    // ---- Vogels, allemaal met de kop naar links ----
+    const kunst = $('kunst');
+    const groep = (ouder, x, y, sx, sy = Math.abs(sx), draai = 0) =>
+      el(ouder, 'g', { transform: `translate(${x} ${y}) rotate(${draai}) scale(${sx} ${sy})` });
+    const pluim = (g, x, y, hoek, lengte, b, fill, meer) =>
+      pad(g, `M0 0C${lengte * .3} ${-b} ${lengte * .85} ${-b} ${lengte} 0C${lengte * .8} ${b * .7} ${lengte * .3} ${b * .7} 0 0Z`, fill,
+        { transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${hoek.toFixed(1)})`, ...meer });
+    const oog = (g, x, y, r) => {
+      el(g, 'circle', { cx: x, cy: y, r, fill: hsl(P.v, 40, 10) });
+      el(g, 'circle', { cx: x - r * .3, cy: y - r * .35, r: r * .3, fill: '#fff' });
+    };
+
+    // Oorsprong = de poten op de tak.
+    const zittend = (ouder, x, y, sx, sy) => {
+      const g = groep(ouder, x, y, sx, sy);
+      pad(g, 'M10 -70L82 112L52 126L36 116L-12 0Z', veer(26));
+      pad(g, 'M-90 -270C-135 -190 -115 -50 -30 0C25 25 85 -20 92 -100C100 -190 70 -270 30 -300Z', accent(58));
+      pad(g, 'M-90 -262C-128 -180 -106 -62 -34 -8C-62 -80 -70 -180 -40 -262Z', accent(72), { opacity: .7 });
+      for (let i = 0; i < 38; i++) {
+        const px = tussen(-82, 20), py = tussen(-205, -40);
+        lijn(g, `M${px} ${py}l${tussen(-3, 5)} ${tussen(10, 22)}`, accent(kies([44, 80])), 2, { opacity: .5 });
+      }
+      pad(g, 'M20 -262C105 -220 124 -90 78 58C25 -10 -15 -120 20 -262Z', veer(36));
+      for (let i = 0; i < 6; i++) pluim(g, 38 + i * 5, -190 + i * 24, 84 - i * 2, 150 - i * 9, 13, veer(i % 2 ? 28 : 46), { opacity: .9 });
+      for (let i = 0; i < 22; i++) el(g, 'ellipse', { cx: tussen(24, 78), cy: tussen(-225, -130), rx: 4, ry: 6, fill: veer(66), opacity: .7 });
+      pad(g, 'M-132 -303C-130 -385 -55 -415 10 -400C80 -385 100 -320 78 -250C40 -222 -70 -222 -110 -255Z', veer(42));
+      pad(g, 'M-128 -322C-120 -385 -50 -412 10 -400C60 -388 88 -350 86 -300C40 -350 -50 -362 -128 -322Z', veer(30));
+      for (let i = 0; i < 26; i++) lijn(g, `M${tussen(-85, 45)} ${tussen(-392, -352)}l12 3`, veer(64), 3, { opacity: .7 });
+      pad(g, 'M-118 -302C-60 -318 0 -302 56 -268C0 -248 -70 -244 -112 -262Z', accent(52));
+      pad(g, 'M-108 -262C-60 -243 20 -246 74 -262C40 -206 -60 -202 -98 -232Z', '#fdfaf0');
+      pad(g, 'M-122 -338L-285 -296L-118 -284Z', hsl(P.v, 30, 16));
+      pad(g, 'M-285 -296L-120 -309L-118 -284Z', hsl(P.v, 25, 34));
+      oog(g, -66, -330, 15);
+      lijn(g, 'M-34 -4l-12 18M-20 0l-2 18M12 0l-6 18M24 -4l6 18', accent(38), 8);
+    };
+    const tak = (x1, y1, x2, y2, dikte) => {
+      const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      const donker = hsl(P.v, 38, 22);
+      lijn(kunst, `M${x1} ${y1}Q${mx} ${my + 14} ${x2} ${y2}`, donker, dikte);
+      lijn(kunst, `M${x1 + 90} ${y1 + (y2 - y1) * .2 + 5}q-30 40 -62 48M${x2 - 70} ${y2 - (y2 - y1) * .15 + 3}q30 -22 48 -62`, donker, dikte * .5);
+      lijn(kunst, `M${x1} ${y1 - dikte * .22}Q${mx} ${my + 14 - dikte * .22} ${x2} ${y2 - dikte * .22}`, hsl(P.v, 34, 42), dikte * .22);
+    };
+
+    // Vleugel: slagpennen langs de arm en een waaier aan de pols.
+    const vleugel = (g, x, y, arm, lengte, van, tot, achter) => {
+      const rad = arm * Math.PI / 180, wx = x + Math.cos(rad) * lengte, wy = y + Math.sin(rad) * lengte;
+      const mix = (a, b, t) => a + (b - a) * t;
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8;
+        pluim(g, mix(x, wx, t), mix(y, wy, t), mix(achter, tot, t), mix(120, 160, t), 19, veer(i % 2 ? 36 : 44));
+      }
+      for (let i = 10; i >= 0; i--) {
+        const t = i / 10, hoek = mix(van, tot, t), len = mix(225, 165, t);
+        pluim(g, wx, wy, hoek, len, 17, veer(i % 2 ? 20 : 27));
+        pluim(g, wx, wy, hoek, len * .72, 11, veer(i % 2 ? 40 : 50));
+      }
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        pluim(g, mix(x, wx, t), mix(y, wy, t), mix(achter, (van + tot) / 2, t), 88, 17, i % 2 ? accent(66) : accent(76));
+      }
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12;
+        pluim(g, mix(x, wx, t), mix(y, wy, t), mix(achter, (van + tot) / 2, t), 46, 14, i % 2 ? '#fdfaf0' : accent(88));
+      }
+      lijn(g, `M${x} ${y}L${wx} ${wy}`, '#fdfaf0', 20);
+    };
+    const vliegend = (ouder, x, y, schaal, draai) => {
+      const g = groep(ouder, x, y, schaal, schaal, draai);
+      vleugel(g, -40, 6, 102, 120, 128, 42, 32);
+      for (let i = -3; i <= 3; i++) pluim(g, 95, 28, 24 + i * 7, 120, 13, veer(i % 2 ? 26 : 38));
+      pad(g, 'M-128 -30C-70 -64 40 -46 130 38C60 62 -70 44 -128 -30Z', '#fdfaf0');
+      pad(g, 'M-110 -14C-50 34 60 52 130 38C60 62 -66 46 -110 -14Z', accent(78));
+      vleugel(g, -30, -18, -68, 130, -102, -22, 4);
+      pad(g, 'M-100 -44C-150 -66 -180 -78 -218 -76C-250 -72 -248 -42 -216 -42C-180 -40 -150 -14 -96 8Z', '#fdfaf0');
+      pad(g, 'M-250 -62C-240 -84 -205 -84 -180 -70C-205 -66 -222 -58 -240 -52Z', veer(30));
+      pad(g, 'M-238 -70L-338 -46L-236 -48Z', accent(40));
+      oog(g, -222, -63, 6);
+    };
+
+    // Oorsprong = de poten in het water.
+    const steltloper = (ouder, x, y, sx, sy) => {
+      const g = groep(ouder, x, y, sx, sy), poot = veer(48), zwart = veer(14);
+      lijn(g, 'M-14 -200L-24 -105L-12 0M36 -200L46 -100L34 0', poot, 9);
+      lijn(g, 'M-24 -105h.1M46 -100h.1', poot, 16);
+      pad(g, 'M-98 -262C-90 -335 20 -345 98 -278L182 -215C110 -170 -50 -160 -98 -262Z', '#fdfaf0');
+      pad(g, 'M-94 -250C-60 -178 70 -172 182 -215C110 -166 -56 -152 -94 -250Z', accent(84));
+      pad(g, 'M-96 -240C-132 -310 -128 -372 -104 -420C-86 -454 -36 -448 -34 -410C-34 -370 -62 -348 -22 -302Z', '#fdfaf0');
+      pad(g, 'M-110 -412C-94 -462 -30 -456 -32 -408C-34 -372 -56 -350 -44 -320C-74 -346 -66 -382 -66 -400C-80 -414 -96 -416 -110 -412Z', zwart);
+      pad(g, 'M-20 -304C40 -330 90 -290 190 -212C110 -232 50 -262 -20 -304Z', zwart);
+      pad(g, 'M-34 -262C30 -258 80 -232 128 -206C70 -200 0 -216 -34 -262Z', zwart);
+      for (let i = 0; i < 5; i++) pluim(g, 14 + i * 18, -282 + i * 9, 28, 84, 8, i % 2 ? '#fdfaf0' : accent(80));
+      pad(g, 'M-106 -414C-160 -392 -200 -392 -240 -432C-204 -378 -156 -374 -102 -396Z', zwart);
+      oog(g, -84, -406, 6);
+    };
+
+    const taferelen = [
+      () => {
+        kies([landschappen.bergen, landschappen.heuvels])(); fijneLijnen();
+        tak(650, 640, 1130, 520, 26);
+        zittend(kunst, 895, 562, 1.1);
+      },
+      () => {
+        kies(Object.values(landschappen))(); fijneLijnen();
+        vliegend(kunst, 885, 340, .92, tussen(-8, 6));
+      },
+      () => {
+        landschappen.water(); riet();
+        steltloper(kunst, 690, 505, .5);
+        const spiegel = el(kunst, 'g', { opacity: .22 });
+        steltloper(spiegel, 900, 590, 1.12, -1.12);
+        steltloper(kunst, 900, 590, 1.12);
+        for (const [x, y] of [[884, 590], [938, 592]]) el(kunst, 'ellipse', { cx: x, cy: y, rx: 34, ry: 6, fill: 'none', stroke: '#fff', 'stroke-width': 2, opacity: .7 });
+      },
+      () => {
+        landschappen.heuvels(); fijneLijnen(); riet();
+        tak(610, 400, 1130, 520, 20);
+        zittend(kunst, 715, 423, .5, .6);
+        zittend(kunst, 868, 457, .5, .6);
+        zittend(kunst, 1000, 488, -.5, .6);
+      }
+    ];
+    const teken = () => kies(taferelen)();
+    // Volle hoogte, zo geschoven dat het dier tussen het vlak en de strook staat.
+    const img = el(decor, 'image', { x: P.x, y: 0, width: 1228, height: 690, preserveAspectRatio: 'xMidYMid slice' });
+    img.addEventListener('error', () => { img.remove(); teken(); });
+    img.setAttribute('href', P.beeld);
+
+    // ---- Zilveren strook rechts, met eigen patronen ----
+    const z = $('zilverstrook');
+    const vlak = (y, h) => el(z, 'rect', { x: 1092, y, width: 62, height: h, fill: 'url(#zilver)' });
+    vlak(0, 112); vlak(150, 100); vlak(288, 104); vlak(600, 90);
+    for (let i = 0; i < 9; i++) lijn(z, `M1100 ${10 + i * 11}q11 ${tussen(-9, 9)} 23 0t23 0`, '#fff', 2, { opacity: .8 });
+    for (let i = 0; i < 5; i++) el(z, 'circle', { cx: 1123, cy: 200, r: 5 + i * 5, fill: 'none', stroke: '#fff', 'stroke-width': 2 });
+    for (let i = 0; i < 24; i++) el(z, 'circle', { cx: 1101 + (i % 4) * 14.6, cy: 299 + Math.floor(i / 4) * 16.4, r: tussen(1.5, 5), fill: '#fff', opacity: .85 });
+    pad(z, 'M1123 432L1172 492L1123 552L1074 492Z', 'url(#zilver)');
+    for (let i = 1; i < 5; i++) lijn(z, `M1123 ${432 + i * 12}L${1172 - i * 10} 492L1123 ${552 - i * 12}L${1074 + i * 10} 492Z`, '#fff', 1.6);
+    for (let i = 0; i < 6; i++) lijn(z, `M1102 ${612 + i * 14}h42`, '#fff', 2, { opacity: .8 });
+    for (let i = 0; i < 15; i++) lijn(z, `M1164 ${200 + i * 15}l36 -12`, basis(28), 1.6, { opacity: .7 });
+
+    // ---- Tekst ----
+    const getal = () => {
+      if (!Number.isFinite(bedragGetal)) return bedragRuw;
+      const dec = Number.isInteger(bedragGetal) ? 0 : 2;
+      return bedragGetal.toLocaleString('nl-BE', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    };
+    const pas = (e, max) => {
+      const b = e.getComputedTextLength();
+      if (b > max) {
+        const f = max / b;
+        e.setAttribute('font-size', e.getAttribute('font-size') * f);
+        e.setAttribute('letter-spacing', (e.getAttribute('letter-spacing') || 0) * f);
+      }
+    };
+    // Verdeelt over hoogstens twee regels en kapt pas daarna af.
+    const regels = (naam, tekst, y, max) => {
+      const g = $(naam), t1 = el(g, 'text', { x: 92, y }), t2 = el(g, 'text', { x: 92, y: y + 42 });
+      const past = (t, w) => { t.textContent = w; return t.getComputedTextLength() <= max; };
+      const kap = (t, w) => { let r = w; if (!past(t, w)) while (r && !past(t, r.trimEnd() + '…')) r = r.slice(0, -1); };
+      const woorden = tekst.split(/\s+/);
+      let n = woorden.length;
+      while (n > 1 && !past(t1, woorden.slice(0, n).join(' '))) n--;
+      kap(t1, woorden.slice(0, n).join(' '));
+      kap(t2, woorden.slice(n).join(' '));
+    };
+    const bedrag = getal();
+    $('bedrag').textContent = bedrag;
+    pas($('bedrag'), 365);
+    $('euro').setAttribute('x', 86 + $('bedrag').getComputedTextLength() + 14);
+    $('euro').setAttribute('y', 168 - $('bedrag').getAttribute('font-size') * .71 + 19);
+    $('bedrag2').textContent = bedrag;
+    pas($('bedrag2'), 330);
+    regels('project', lees('project', 'Naam van het project'), 432, 445);
+    regels('klant', lees('klant', 'Naam van de klant'), 574, 475);
+
+    addEventListener('hashchange', () => location.reload());
+  })();
+  ]]></script>
+</svg>
